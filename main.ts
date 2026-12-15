@@ -3,7 +3,12 @@
 // then write dossier.json with the vendored builder.
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildDossier, type DossierCaps } from './vendor/makefun-game.ts';
+
+// The grader runs this file with an unrelated working directory, so
+// resolve every repo-relative path against this file's own directory.
+const here = fileURLToPath(new URL('.', import.meta.url));
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
@@ -22,15 +27,15 @@ function fail(message: string): never {
 }
 
 // --- validate the entry before copying anything ---
-if (!existsSync('game/index.html')) fail('game/index.html is missing');
-const shots = readdirSync('screenshots')
+if (!existsSync(join(here, 'game/index.html'))) fail('game/index.html is missing');
+const shots = readdirSync(join(here, 'screenshots'))
   .filter((name) => /\.(jpe?g|png)$/i.test(name))
   .sort();
 if (shots.length < 3 || shots.length > 4) {
   fail(`expected 3-4 screenshots, found ${shots.length}`);
 }
 for (const name of shots) {
-  const bytes = statSync(join('screenshots', name)).size;
+  const bytes = statSync(join(here, 'screenshots', name)).size;
   if (bytes > caps.screenshots!.max_bytes) {
     fail(`screenshots/${name} is ${bytes} bytes, over the ${caps.screenshots!.max_bytes} cap`);
   }
@@ -38,8 +43,8 @@ for (const name of shots) {
 
 // --- copy the payload ---
 mkdirSync(outDir, { recursive: true });
-cpSync('game', join(outDir, 'game'), { recursive: true });
-cpSync('screenshots', join(outDir, 'screenshots'), { recursive: true });
+cpSync(join(here, 'game'), join(outDir, 'game'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 
 // --- build and write the dossier ---
 const dossier = buildDossier(outDir, caps);
@@ -62,7 +67,7 @@ function sourceStats(dir: string): { files: number; bytes: number } {
   }
   return { files, bytes };
 }
-const src = sourceStats('game');
+const src = sourceStats(join(here, 'game'));
 const pct = ((src.bytes / caps.text_max_bytes) * 100).toFixed(1);
 
 console.log(
